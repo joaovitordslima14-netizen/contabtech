@@ -1,4 +1,4 @@
-const CACHE_NAME = "contabtech-shell-v3";
+const CACHE_NAME = "contabtech-shell-v4";
 const SHELL_FILES = [
   "./",
   "./manifest.webmanifest",
@@ -6,6 +6,7 @@ const SHELL_FILES = [
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
+  "./logo.svg",
 ];
 
 // Pré-carrega também os arquivos JS/CSS referenciados pela página, para abrir offline desde o primeiro uso.
