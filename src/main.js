@@ -45,6 +45,21 @@ let state;
 let lastPersistedState;
 let session = null;
 let cloudVersion = null;
+let cloudOffline = false;
+const cloudAtiva = () => isCloudConfigured && !cloudOffline;
+
+function comTimeout(promessa, ms = 8000) {
+  return Promise.race([
+    promessa,
+    new Promise((_, rejeitar) =>
+      setTimeout(() => rejeitar(new Error("A nuvem demorou demais para responder.")), ms)),
+  ]);
+}
+
+async function salvarLocal() {
+  if (!database) database = await openDatabase();
+  await saveState(database, state);
+}
 let selectedYear = today.getFullYear();
 let selectedMonth = today.getMonth();
 let currentPage = "dashboard";
@@ -114,24 +129,37 @@ function requireState() {
   if (!state) throw new Error("Os dados ainda não foram carregados.");
 }
 
-async function persist(message = isCloudConfigured ? "Alterações salvas e sincronizadas." : "Alterações salvas neste dispositivo.") {
+async function persist(message) {
   requireState();
-  try {
-    if (isCloudConfigured) {
-      cloudVersion = await saveCloudState(session.user.id, state, cloudVersion);
-    } else {
-      await saveState(database, state);
-    }
-    lastPersistedState = structuredClone(state);
-  } catch (error) {
-    if (lastPersistedState) {
-      state = structuredClone(lastPersistedState);
+  if (cloudAtiva() && session) {
+    try {
+      cloudVersion = await comTimeout(
+        saveCloudState(session.user.id, state, cloudVersion));
+      await salvarLocal().catch(() => {});
+      lastPersistedState = structuredClone(state);
       render();
+      showToast(message || "Alterações salvas e sincronizadas.");
+      return;
+    } catch (error) {
+      // Conflito de versão continua sendo erro; falha de rede/pausa da
+      // nuvem cai pro salvamento local sem perder a alteração.
+      if (/outro dispositivo/.test(error?.message || "")) {
+        if (lastPersistedState) {
+          state = structuredClone(lastPersistedState);
+          render();
+        }
+        throw error;
+      }
+      cloudOffline = true;
+      console.error("Nuvem indisponível, salvando localmente:", error);
     }
-    throw error;
   }
+  await salvarLocal();
+  lastPersistedState = structuredClone(state);
   render();
-  showToast(message);
+  showToast(message || (cloudOffline
+    ? "Salvo neste dispositivo. A nuvem está indisponível no momento."
+    : "Alterações salvas neste dispositivo."));
 }
 
 function recordsInSelectedPeriod() {
@@ -386,10 +414,10 @@ function render() {
     <aside class="sidebar">
       <a class="brand" href="#" data-action="navigate" data-page="dashboard"><span class="brand-mark" aria-hidden="true">C</span><span><strong>contabtech</strong><small>finanças pessoais</small></span></a>
       <nav class="primary-nav" aria-label="Navegação principal">${navigation}</nav>
-      <div class="sidebar-bottom"><div class="offline-badge"><i></i><span>${isCloudConfigured ? `Sincronizado · ${esc(session?.user?.email || "")}` : "Dados somente neste dispositivo"}</span></div>${isCloudConfigured ? '<button class="button button-compact button-secondary" data-action="sign-out">Sair</button>' : ""}</div>
+      <div class="sidebar-bottom"><div class="offline-badge"><i></i><span>${cloudOffline ? "Nuvem indisponível · dados locais" : isCloudConfigured ? `Sincronizado · ${esc(session?.user?.email || "")}` : "Dados somente neste dispositivo"}</span></div>${isCloudConfigured ? '<button class="button button-compact button-secondary" data-action="sign-out">Sair</button>' : ""}</div>
     </aside>
     <main class="main-area">
-      <header class="topbar"><div class="period-control"><button class="icon-button period-arrow" data-action="previous-month" aria-label="Mês anterior">‹</button><label class="visually-hidden" for="monthSelect">Mês</label><select id="monthSelect">${MONTHS.map((month, index) => `<option value="${index}" ${index === selectedMonth ? "selected" : ""}>${month}</option>`).join("")}</select><label class="visually-hidden" for="yearSelect">Ano</label><input id="yearSelect" type="number" min="1900" max="2200" value="${selectedYear}" aria-label="Ano selecionado" /><button class="icon-button period-arrow" data-action="next-month" aria-label="Próximo mês">›</button></div><div class="topbar-right"><span class="privacy-label"><span aria-hidden="true">●</span> ${isCloudConfigured ? "Sincronizado entre dispositivos" : "Privado e offline"}</span><button class="button button-compact button-secondary" data-action="new-transaction">＋ Lançamento</button></div></header>
+      <header class="topbar"><div class="period-control"><button class="icon-button period-arrow" data-action="previous-month" aria-label="Mês anterior">‹</button><label class="visually-hidden" for="monthSelect">Mês</label><select id="monthSelect">${MONTHS.map((month, index) => `<option value="${index}" ${index === selectedMonth ? "selected" : ""}>${month}</option>`).join("")}</select><label class="visually-hidden" for="yearSelect">Ano</label><input id="yearSelect" type="number" min="1900" max="2200" value="${selectedYear}" aria-label="Ano selecionado" /><button class="icon-button period-arrow" data-action="next-month" aria-label="Próximo mês">›</button></div><div class="topbar-right"><span class="privacy-label"><span aria-hidden="true">●</span> ${cloudOffline ? "Modo local (nuvem indisponível)" : isCloudConfigured ? "Sincronizado entre dispositivos" : "Privado e offline"}</span><button class="button button-compact button-secondary" data-action="new-transaction">＋ Lançamento</button></div></header>
       <div class="content-area">${pageContent()}</div>
       <footer class="site-footer"><span>${isCloudConfigured ? "Contabtech · dados sincronizados na sua conta" : "Contabtech · seus dados não saem deste dispositivo"}</span><button class="text-button" data-action="navigate" data-page="data">Backup e privacidade</button></footer>
     </main>
@@ -1053,6 +1081,8 @@ async function startCloudSession() {
     cloudVersion = await saveCloudState(session.user.id, state, null);
   }
   lastPersistedState = structuredClone(state);
+  // Mantém uma cópia local atualizada pra abrir mesmo com a nuvem fora do ar.
+  await salvarLocal().catch(() => {});
 }
 
 async function refreshFromCloud() {
@@ -1074,13 +1104,26 @@ async function refreshFromCloud() {
 async function initialize() {
   try {
     if (isCloudConfigured) {
-      session = await getSession();
       registerServiceWorker();
-      if (!session) {
-        renderLogin();
+      try {
+        session = await comTimeout(getSession());
+        if (!session) {
+          renderLogin();
+          return;
+        }
+        await comTimeout(startCloudSession(), 12000);
+      } catch (error) {
+        // Nuvem pausada/sem rede: abre com a cópia local em vez de travar.
+        console.error("Nuvem indisponível na abertura:", error);
+        cloudOffline = true;
+        database = await openDatabase();
+        const saved = await loadState(database);
+        state = normalizeState(saved);
+        lastPersistedState = structuredClone(state);
+        render();
+        showToast("A nuvem está indisponível. Você está usando os dados salvos neste dispositivo.", "error");
         return;
       }
-      await startCloudSession();
       render();
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") refreshFromCloud();
