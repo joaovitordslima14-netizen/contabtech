@@ -412,7 +412,7 @@ function render() {
 
   app.innerHTML = `<div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#" data-action="navigate" data-page="dashboard"><span class="brand-mark" aria-hidden="true">C</span><span><strong>contabtech</strong><small>finanças pessoais</small></span></a>
+      <a class="brand" href="#" data-action="navigate" data-page="dashboard"><img class="brand-logo" src="./logo.svg" alt="contabtech" /></a>
       <nav class="primary-nav" aria-label="Navegação principal">${navigation}</nav>
       <div class="sidebar-bottom"><div class="offline-badge"><i></i><span>${cloudOffline ? "Nuvem indisponível · dados locais" : isCloudConfigured ? `Sincronizado · ${esc(session?.user?.email || "")}` : "Dados somente neste dispositivo"}</span></div>${isCloudConfigured ? '<button class="button button-compact button-secondary" data-action="sign-out">Sair</button>' : ""}</div>
     </aside>
@@ -1029,7 +1029,7 @@ function registerServiceWorker() {
 }
 
 function renderLogin(message = "") {
-  app.innerHTML = `<main class="fatal-error"><span class="brand-mark">C</span><h1>Entrar no Contabtech</h1><p>Entre para sincronizar seus dados entre dispositivos.</p>
+  app.innerHTML = `<main class="fatal-error"><img class="login-logo" src="./logo.svg" alt="contabtech" /><h1>Entrar</h1><p>Entre para sincronizar seus dados entre dispositivos.</p>
     <form id="login-form" class="stack-form">
       <label>E-mail<input name="email" type="email" autocomplete="email" required /></label>
       <label>Senha<input name="password" type="password" minlength="8" autocomplete="current-password" required /></label>
@@ -1138,7 +1138,7 @@ async function initialize() {
     render();
     registerServiceWorker();
   } catch (error) {
-    app.innerHTML = `<main class="fatal-error"><span class="brand-mark">C</span><h1>${isCloudConfigured ? "Não foi possível carregar seus dados" : "Não foi possível abrir os dados locais"}</h1><p>${esc(error instanceof Error ? error.message : "Erro inesperado no armazenamento deste navegador.")}</p><p>${isCloudConfigured ? "Seus dados não foram apagados. Verifique sua conexão e recarregue o aplicativo." : "Seus dados não foram apagados. Verifique a disponibilidade de IndexedDB e recarregue o aplicativo."}</p></main>`;
+    app.innerHTML = `<main class="fatal-error"><img class="login-logo" src="./logo.svg" alt="contabtech" /><h1>${isCloudConfigured ? "Não foi possível carregar seus dados" : "Não foi possível abrir os dados locais"}</h1><p>${esc(error instanceof Error ? error.message : "Erro inesperado no armazenamento deste navegador.")}</p><p>${isCloudConfigured ? "Seus dados não foram apagados. Verifique sua conexão e recarregue o aplicativo." : "Seus dados não foram apagados. Verifique a disponibilidade de IndexedDB e recarregue o aplicativo."}</p></main>`;
     console.error(error);
   }
 }

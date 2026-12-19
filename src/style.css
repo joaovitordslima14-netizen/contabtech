@@ -1421,3 +1421,53 @@ input[type="checkbox"] {
     flex-direction: column;
   }
 }
+
+/* ===== Identidade minimalista (estilo big tech) ===== */
+:root{
+  font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  color:#102a36;background:#f7f9fa;
+  --green-950:#102a36;--green-900:#102a36;--green-800:#00a67e;
+  --green-700:#00a67e;--green-100:#e6f7f1;--green-50:#f2fbf8;
+  --amber:#00c896;--ink:#102a36;--muted:#5f737d;--line:#e3eaee;
+  --canvas:#f7f9fa;--shadow:none;
+}
+body{background:#f7f9fa}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
+  outline:3px solid rgba(0,200,150,.45);outline-offset:2px}
+.sidebar{background:#fff;color:#102a36;border-right:1px solid var(--line);
+  padding:26px 16px 20px}
+.brand{margin:0 6px 36px}
+.brand-logo{width:168px;max-width:100%;display:block}
+.login-logo{width:250px;max-width:80%;display:block;margin:0 auto 8px}
+.nav-link{color:#41565f;border-radius:999px;font-size:14px;font-weight:600;
+  padding:11px 16px}
+.nav-link:hover{background:#eef4f6;color:#102a36}
+.nav-link.is-active{background:#e6f7f1;color:#047857;box-shadow:none}
+.nav-icon{color:#7d949e}
+.nav-link.is-active .nav-icon{color:#00a67e}
+.offline-badge{border-color:var(--line);color:#5f737d;background:#f7f9fa;
+  border-radius:12px}
+.offline-badge i{background:#00c896;box-shadow:none}
+.topbar{background:rgba(255,255,255,.95);border-bottom:1px solid var(--line);
+  backdrop-filter:none}
+.page-heading h1,.panel-heading h2{letter-spacing:-.5px;color:#102a36}
+.eyebrow{color:#00a67e;letter-spacing:2px}
+.panel,.metric-card,.record-card,.data-panel{
+  background:#fff;border:1px solid var(--line);border-radius:16px;
+  box-shadow:none}
+.metric-value{letter-spacing:-.5px;color:#102a36}
+.button{border-radius:999px;font-weight:700}
+.button-primary{background:#00a67e;color:#fff;border:0}
+.button-primary:hover{background:#047857}
+.button-secondary{background:#fff;color:#102a36;border:1.5px solid var(--line)}
+.button-secondary:hover{border-color:#00c896;color:#047857}
+input,select{border-radius:12px}
+input:focus,select:focus{border-color:#00c896;
+  box-shadow:0 0 0 4px rgba(0,200,150,.15);outline:none}
+.kind-pill,.status-chip{border-radius:999px}
+.bar-fill,.goal-progress>div{background:linear-gradient(90deg,#00c896,#2979ff)}
+.toast{border-radius:14px;background:#102a36;color:#fff;box-shadow:none}
+.fatal-error{background:#fff;border:1px solid var(--line);border-radius:20px;
+  box-shadow:none}
+.modal-card{border-radius:20px;box-shadow:0 24px 60px rgba(16,42,54,.18)}
+.site-footer{color:#8aa0aa}

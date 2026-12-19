@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300">
+  <defs>
+    <linearGradient id="seta" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00c896"/>
+      <stop offset="1" stop-color="#2979ff"/>
+    </linearGradient>
+  </defs>
+  <text x="374" y="158" text-anchor="end"
+        font-family="'Segoe UI', Arial, Helvetica, sans-serif"
+        font-size="84" font-weight="700" letter-spacing="-3" fill="#102a36">contab</text>
+  <text x="382" y="158" text-anchor="start"
+        font-family="'Segoe UI', Arial, Helvetica, sans-serif"
+        font-size="84" font-weight="700" letter-spacing="-3" fill="#00a67e">tech</text>
+  <path d="M118 196 Q 380 262 622 190" fill="none" stroke="url(#seta)"
+        stroke-width="13" stroke-linecap="round"/>
+  <path d="M596 172 L632 184 L610 214" fill="none" stroke="#2979ff"
+        stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
