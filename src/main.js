@@ -1046,34 +1046,101 @@ function renderLogin(message = "") {
 }
 
 function renderForgotPassword(message = "") {
-  app.innerHTML = `<main class="fatal-error"><img class="login-logo" src="./logo.svg" alt="contabtech" /><h1>Esqueci minha senha</h1><p>Informe o e-mail da sua conta e enviaremos um link para você definir uma nova senha.</p>
+  app.innerHTML = `<main class="fatal-error"><img class="login-logo" src="./logo.svg" alt="contabtech" /><h1>Esqueci minha senha</h1><p>Informe o e-mail da conta e a nova senha. Se você estiver logado neste aparelho, a troca é feita na hora.</p>
     <form id="forgot-form" class="stack-form">
       <label>E-mail<input name="email" type="email" autocomplete="email" required /></label>
+      <label>Nova senha<input name="password" type="password" minlength="8" autocomplete="new-password" /></label>
+      <label>Confirmar nova senha<input name="confirm" type="password" minlength="8" autocomplete="new-password" /></label>
       <p id="forgot-message" class="${message ? "error-copy" : "success-copy"}" role="alert">${esc(message)}</p>
-      <button class="button button-primary" type="submit">Enviar link de redefinição</button>
-      <button class="button button-secondary" type="button" id="back-to-login">Voltar ao login</button>
+      <button class="button button-primary" type="submit">Redefinir senha</button>
+      <button class="button button-secondary" type="button" id="send-reset-link">Receber link por e-mail</button>
+      <button class="text-button forgot-password" type="button" id="back-to-login">Voltar ao login</button>
     </form></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
   app.querySelector("#forgot-form").addEventListener("submit", handleForgotPassword);
+  app.querySelector("#send-reset-link").addEventListener("click", handleSendResetLink);
   app.querySelector("#back-to-login").addEventListener("click", () => renderLogin());
 }
 
 async function handleForgotPassword(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const email = String(new FormData(form).get("email")).trim();
+  const data = new FormData(form);
+  const email = String(data.get("email")).trim();
+  const password = String(data.get("password"));
+  const confirm = String(data.get("confirm"));
   const message = form.querySelector("#forgot-message");
-  const submit = form.querySelector('button[type="submit"]');
-  submit.disabled = true;
+  const showError = (text) => {
+    message.className = "error-copy";
+    message.textContent = text;
+  };
+  if (password.length < 8) {
+    showError("A nova senha precisa ter pelo menos 8 caracteres.");
+    return;
+  }
+  if (password !== confirm) {
+    showError("As senhas não conferem. Digite a mesma senha nos dois campos.");
+    return;
+  }
+  form.querySelectorAll("button").forEach((button) => (button.disabled = true));
+  try {
+    // Por segurança, o Supabase só troca a senha de quem está logado (ou pelo
+    // link enviado ao e-mail). Só com o e-mail, qualquer pessoa poderia
+    // trocar a senha da conta de outra pessoa.
+    let currentSession = null;
+    try {
+      currentSession = await comTimeout(getSession());
+    } catch (error) {
+      console.error("Sessão indisponível na redefinição:", error);
+    }
+    if (!currentSession) {
+      showError("Você não está logado neste aparelho, então a senha não foi trocada. Por segurança, o Supabase não permite trocar a senha só com o e-mail. Toque em \"Receber link por e-mail\" para receber o link de redefinição no e-mail cadastrado.");
+      form.querySelectorAll("button").forEach((button) => (button.disabled = false));
+      return;
+    }
+    if (currentSession.user.email.toLowerCase() !== email.toLowerCase()) {
+      showError(`Neste aparelho você está logado como ${currentSession.user.email}, e só dá para trocar a senha dessa conta. Para trocar a senha de ${email}, entre nessa conta ou use o botão \"Receber link por e-mail\".`);
+      form.querySelectorAll("button").forEach((button) => (button.disabled = false));
+      return;
+    }
+    session = currentSession;
+    await comTimeout(updatePassword(password), 15000);
+    try {
+      await comTimeout(startCloudSession(), 12000);
+      render();
+      showToast("Senha redefinida com sucesso.");
+    } catch (error) {
+      console.error("Senha redefinida, mas os dados não carregaram:", error);
+      renderLogin("Senha redefinida com sucesso. Entre com a nova senha.");
+    }
+  } catch (error) {
+    showError(error instanceof Error ? error.message : "Não foi possível redefinir a senha agora.");
+    form.querySelectorAll("button").forEach((button) => (button.disabled = false));
+  }
+}
+
+async function handleSendResetLink(event) {
+  const form = event.currentTarget.closest("form");
+  const emailInput = form.querySelector('input[name="email"]');
+  const email = emailInput.value.trim();
+  const message = form.querySelector("#forgot-message");
+  if (!email || !emailInput.checkValidity()) {
+    message.className = "error-copy";
+    message.textContent = "Informe um e-mail válido para receber o link de redefinição.";
+    emailInput.focus();
+    return;
+  }
+  form.querySelectorAll("button").forEach((button) => (button.disabled = true));
   message.className = "success-copy";
   message.textContent = "Enviando...";
   try {
     await comTimeout(requestPasswordReset(email), 15000);
     // Mensagem genérica de propósito: não revela se o e-mail tem conta.
     message.textContent = "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha. Confira também a caixa de spam.";
+    form.querySelector("#back-to-login").disabled = false;
   } catch (error) {
     message.className = "error-copy";
     message.textContent = error instanceof Error ? error.message : "Não foi possível enviar o link de redefinição agora.";
-    submit.disabled = false;
+    form.querySelectorAll("button").forEach((button) => (button.disabled = false));
   }
 }
 
