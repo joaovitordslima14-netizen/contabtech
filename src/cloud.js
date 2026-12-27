@@ -35,6 +35,57 @@ export async function signOut() {
   if (error) throw error;
 }
 
+// Envia o e-mail com link para redefinir a senha. O link volta para a própria
+// página do app (mesma origem/caminho), onde a tela "Definir nova senha" abre.
+export async function requestPasswordReset(email) {
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  let result;
+  try {
+    result = await requireClient().auth.resetPasswordForEmail(email, { redirectTo });
+  } catch (error) {
+    throw new Error("A nuvem não respondeu agora. Verifique sua conexão e tente novamente em alguns minutos.", { cause: error });
+  }
+  const { error } = result;
+  if (error) {
+    if (error.status === 429 || error.code === "over_email_send_rate_limit") {
+      throw new Error("Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.", { cause: error });
+    }
+    throw new Error("Não foi possível enviar o link de redefinição agora. Tente novamente em alguns minutos.", { cause: error });
+  }
+}
+
+// Define a nova senha usando a sessão criada pelo link de recuperação.
+export async function updatePassword(password) {
+  let result;
+  try {
+    result = await requireClient().auth.updateUser({ password });
+  } catch (error) {
+    throw new Error("A nuvem não respondeu agora. Verifique sua conexão e tente novamente em alguns minutos.", { cause: error });
+  }
+  const { error } = result;
+  if (error) {
+    if (error.code === "same_password") {
+      throw new Error("A nova senha precisa ser diferente da senha atual.", { cause: error });
+    }
+    if (error.code === "weak_password") {
+      throw new Error("Senha muito fraca. Use pelo menos 8 caracteres, misturando letras e números.", { cause: error });
+    }
+    if (error.status === 401 || error.status === 403 || error.code === "session_not_found") {
+      throw new Error("O link de redefinição expirou ou já foi usado. Peça um novo link para continuar.", { cause: error });
+    }
+    throw new Error("Não foi possível redefinir a senha agora. Tente novamente em alguns minutos.", { cause: error });
+  }
+}
+
+// Avisa quando o app é aberto pelo link de recuperação de senha do e-mail.
+export function onPasswordRecovery(callback) {
+  if (!client) return () => {};
+  const { data } = client.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") callback(session);
+  });
+  return () => data.subscription.unsubscribe();
+}
+
 export async function loadCloudState() {
   const { data, error } = await requireClient()
     .from("user_state")

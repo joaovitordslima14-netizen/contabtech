@@ -1,4 +1,4 @@
-const CACHE_NAME = "contabtech-shell-v4";
+const CACHE_NAME = "contabtech-shell-v5";
 const SHELL_FILES = [
   "./",
   "./manifest.webmanifest",

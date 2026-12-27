@@ -1006,6 +1006,15 @@ input[type="checkbox"] {
   color: #a1403a;
 }
 
+.success-copy {
+  color: var(--green-800);
+}
+
+.forgot-password {
+  justify-self: center;
+  font-size: 12px;
+}
+
 .mismatch-list {
   padding-left: 17px;
   color: #a1403a;

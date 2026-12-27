@@ -22,10 +22,13 @@ import {
   getSession,
   isCloudConfigured,
   loadCloudState,
+  onPasswordRecovery,
+  requestPasswordReset,
   saveCloudState,
   signIn,
   signOut,
   signUp,
+  updatePassword,
 } from "./cloud.js";
 import { loadState, openDatabase, saveState } from "./storage.js";
 
@@ -1036,8 +1039,95 @@ function renderLogin(message = "") {
       <p id="login-message" class="error-copy" role="alert">${esc(message)}</p>
       <button class="button button-primary" type="submit" name="mode" value="signin">Entrar</button>
       <button class="button button-secondary" type="submit" name="mode" value="signup">Criar conta</button>
+      <button class="text-button forgot-password" type="button" id="forgot-password">Esqueci minha senha</button>
     </form></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
   app.querySelector("#login-form").addEventListener("submit", handleLogin);
+  app.querySelector("#forgot-password").addEventListener("click", () => renderForgotPassword());
+}
+
+function renderForgotPassword(message = "") {
+  app.innerHTML = `<main class="fatal-error"><img class="login-logo" src="./logo.svg" alt="contabtech" /><h1>Esqueci minha senha</h1><p>Informe o e-mail da sua conta e enviaremos um link para você definir uma nova senha.</p>
+    <form id="forgot-form" class="stack-form">
+      <label>E-mail<input name="email" type="email" autocomplete="email" required /></label>
+      <p id="forgot-message" class="${message ? "error-copy" : "success-copy"}" role="alert">${esc(message)}</p>
+      <button class="button button-primary" type="submit">Enviar link de redefinição</button>
+      <button class="button button-secondary" type="button" id="back-to-login">Voltar ao login</button>
+    </form></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
+  app.querySelector("#forgot-form").addEventListener("submit", handleForgotPassword);
+  app.querySelector("#back-to-login").addEventListener("click", () => renderLogin());
+}
+
+async function handleForgotPassword(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const email = String(new FormData(form).get("email")).trim();
+  const message = form.querySelector("#forgot-message");
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  message.className = "success-copy";
+  message.textContent = "Enviando...";
+  try {
+    await comTimeout(requestPasswordReset(email), 15000);
+    // Mensagem genérica de propósito: não revela se o e-mail tem conta.
+    message.textContent = "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha. Confira também a caixa de spam.";
+  } catch (error) {
+    message.className = "error-copy";
+    message.textContent = error instanceof Error ? error.message : "Não foi possível enviar o link de redefinição agora.";
+    submit.disabled = false;
+  }
+}
+
+let newPasswordShown = false;
+
+function renderNewPassword(message = "") {
+  newPasswordShown = true;
+  app.innerHTML = `<main class="fatal-error"><img class="login-logo" src="./logo.svg" alt="contabtech" /><h1>Definir nova senha</h1><p>Escolha uma nova senha para a sua conta (pelo menos 8 caracteres).</p>
+    <form id="new-password-form" class="stack-form">
+      <label>Nova senha<input name="password" type="password" minlength="8" autocomplete="new-password" required /></label>
+      <label>Confirmar nova senha<input name="confirm" type="password" minlength="8" autocomplete="new-password" required /></label>
+      <p id="new-password-message" class="error-copy" role="alert">${esc(message)}</p>
+      <button class="button button-primary" type="submit">Salvar nova senha</button>
+      <button class="button button-secondary" type="button" id="request-new-link">Pedir novo link de redefinição</button>
+      <button class="text-button forgot-password" type="button" id="back-to-login">Voltar ao login</button>
+    </form></main><div id="toast" class="toast" role="status" aria-live="polite"></div>`;
+  app.querySelector("#new-password-form").addEventListener("submit", handleNewPassword);
+  app.querySelector("#request-new-link").addEventListener("click", () => renderForgotPassword());
+  app.querySelector("#back-to-login").addEventListener("click", async () => {
+    // Encerra a sessão temporária do link para não entrar sem trocar a senha.
+    await signOut().catch(() => {});
+    session = null;
+    renderLogin();
+  });
+}
+
+async function handleNewPassword(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const password = String(data.get("password"));
+  const confirm = String(data.get("confirm"));
+  const message = form.querySelector("#new-password-message");
+  if (password !== confirm) {
+    message.textContent = "As senhas não conferem. Digite a mesma senha nos dois campos.";
+    return;
+  }
+  form.querySelectorAll("button").forEach((button) => (button.disabled = true));
+  try {
+    await comTimeout(updatePassword(password), 15000);
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    try {
+      if (!session) session = await comTimeout(getSession());
+      await comTimeout(startCloudSession(), 12000);
+      render();
+      showToast("Senha redefinida com sucesso.");
+    } catch (error) {
+      console.error("Senha redefinida, mas os dados não carregaram:", error);
+      renderLogin("Senha redefinida com sucesso. Entre com a nova senha.");
+    }
+  } catch (error) {
+    message.textContent = error instanceof Error ? error.message : "Não foi possível redefinir a senha agora.";
+    form.querySelectorAll("button").forEach((button) => (button.disabled = false));
+  }
 }
 
 async function handleLogin(event) {
@@ -1105,6 +1195,33 @@ async function initialize() {
   try {
     if (isCloudConfigured) {
       registerServiceWorker();
+      // Retorno do link "esqueci minha senha": abre direto a tela de nova senha.
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      if (hashParams.get("error") || hashParams.get("error_code")) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        renderForgotPassword("O link de redefinição expirou ou já foi usado. Peça um novo link abaixo.");
+        return;
+      }
+      const isRecoveryLink = hashParams.get("type") === "recovery";
+      onPasswordRecovery((recoverySession) => {
+        session = recoverySession;
+        if (!newPasswordShown) renderNewPassword();
+      });
+      if (isRecoveryLink) {
+        try {
+          session = await comTimeout(getSession());
+        } catch (error) {
+          console.error("Sessão de recuperação indisponível:", error);
+          session = null;
+        }
+        if (session) {
+          if (!newPasswordShown) renderNewPassword();
+        } else {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          renderForgotPassword("O link de redefinição expirou ou já foi usado. Peça um novo link abaixo.");
+        }
+        return;
+      }
       try {
         session = await comTimeout(getSession());
         if (!session) {
